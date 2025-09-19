@@ -1,0 +1,935 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Controle de Cautela de Rádios</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--muted:#94a3b8;--accent:#06b6d4;--success:#16a34a}
+    *{box-sizing:border-box;font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial}
+    body{margin:0;background:linear-gradient(180deg,#071025 0%, #081426 60%);color:#e6eef6;padding:24px}
+    .container{max-width:1200px;margin:0 auto}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+    .card{background:rgba(255,255,255,0.03);padding:16px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6);margin-bottom:16px}
+
+    /* Tabs */
+    .tabs{display:flex;margin-bottom:16px;border-bottom:1px solid rgba(255,255,255,0.1)}
+    .tab{padding:12px 20px;cursor:pointer;border-bottom:2px solid transparent;transition:all 0.3s}
+    .tab.active{border-bottom-color:var(--accent);color:var(--accent)}
+    .tab-content{display:none}
+    .tab-content.active{display:block}
+
+    /* Modal */
+    .modal{display:none;position:fixed;z-index:1000;left:0;top:0;width:100%;height:100%;background:rgba(0,0,0,0.8)}
+    .modal-content{background:var(--card);margin:5% auto;padding:20px;border-radius:12px;width:90%;max-width:600px;max-height:80vh;overflow-y:auto}
+    .modal.show{display:block}
+    .close{color:var(--muted);float:right;font-size:28px;font-weight:bold;cursor:pointer}
+    .close:hover{color:#fff}
+
+    form.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+    form.grid-wide{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+    label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+    input,select,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    textarea{resize:vertical;min-height:60px}
+    button.btn{padding:9px 12px;border-radius:10px;border:0;background:linear-gradient(90deg,var(--accent),#0ea5a5);color:#012;cursor:pointer}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);cursor:pointer}
+    button.success{background:var(--success);color:#fff}
+
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{padding:8px;border-bottom:1px solid rgba(255,255,255,0.03);text-align:left}
+    th{color:var(--muted);font-size:12px}
+    td small{display:block;color:var(--muted);font-size:12px}
+
+    .pill{display:inline-block;padding:6px 8px;border-radius:999px;background:rgba(255,255,255,0.03);font-size:12px}
+    .pill.returned{background:var(--success);color:#fff}
+    .pill.loaned{background:#7f1d1d;color:#ffdede}
+    .controls{display:flex;gap:8px;align-items:center}
+    .actions button{margin-right:6px}
+    .summary{display:flex;gap:12px;flex-wrap:wrap}
+    .summary .box{padding:12px;border-radius:10px;background:rgba(255,255,255,0.02);min-width:160px}
+
+    .small{font-size:12px;color:var(--muted)}
+    .danger{background:#7f1d1d;color:#ffdede;padding:6px;border-radius:8px}
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+
+    /* Chart container */
+    .chart-container{height:300px;margin:20px 0}
+    
+    /* ID inputs container */
+    .id-inputs{display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto}
+    .id-input-row{display:flex;gap:8px;align-items:center}
+    .id-input-row input{flex:1}
+    .id-input-row button{padding:4px 8px;font-size:12px}
+
+    /* Return modal specific */
+    .return-item{display:flex;justify-content:space-between;align-items:center;padding:8px;margin:4px 0;background:rgba(255,255,255,0.05);border-radius:8px}
+    .return-item input[type="checkbox"]{width:auto;margin-right:10px}
+
+    @media(max-width:900px){
+      form.grid{grid-template-columns:repeat(2,1fr)} 
+      form.grid-wide{grid-template-columns:repeat(3,1fr)}
+    }
+    @media(max-width:560px){
+      form.grid{grid-template-columns:repeat(1,1fr)} 
+      form.grid-wide{grid-template-columns:repeat(1,1fr)}
+      .summary{flex-direction:column}
+      .tabs{flex-wrap:wrap}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Controle de Cautela de Rádios</h1>
+        <p class="lead">Registre cautelas, atualize devoluções e acompanhe o estoque — salva localmente no navegador.</p>
+      </div>
+      <div class="controls">
+        <button id="exportCsv" class="btn">Exportar CSV</button>
+        <button id="clearAll" class="ghost">Limpar tudo</button>
+      </div>
+    </header>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <div class="tab active" data-tab="cautela">Cautela</div>
+      <div class="tab" data-tab="overview">Overview</div>
+      <div class="tab" data-tab="estoque">Estoque</div>
+    </div>
+
+    <!-- Tab: Cautela -->
+    <div id="tab-cautela" class="tab-content active">
+      <section class="card">
+        <h3 style="margin-top:0">Registrar cautela</h3>
+        <form id="loanForm" class="grid-wide" onsubmit="return false">
+          <div>
+            <label>Tipo de rádio</label>
+            <select id="loanType">
+              <option value="APX2000">APX 2000</option>
+              <option value="XTL">XTL</option>
+            </select>
+          </div>
+          <div>
+            <label>Batalhão / Unidade</label>
+            <input id="loanUnit" placeholder="Ex: 4º Batalhão" required />
+          </div>
+          <div>
+            <label>Nome do militar</label>
+            <input id="loanName" placeholder="Nome completo" required />
+          </div>
+          <div>
+            <label>Telefone</label>
+            <input id="loanPhone" placeholder="(xx) 9xxxx-xxxx" />
+          </div>
+          <div>
+            <label>Nº identificação</label>
+            <input id="loanId" placeholder="Ex: 4188834" />
+          </div>
+          <div>
+            <label>Data</label>
+            <input id="loanDate" type="date" />
+          </div>
+          <div>
+            <label>Quantidade de rádios</label>
+            <input id="loanQty" type="number" min="1" value="1" required />
+          </div>
+          <div>
+            <label>Quantidade de baterias</label>
+            <input id="loanBatteries" type="number" min="0" value="0" />
+          </div>
+          <div>
+            <label>Quantidade de antenas</label>
+            <input id="loanAntennas" type="number" min="0" value="0" />
+          </div>
+          <div style="align-self:end">
+            <button id="addLoan" class="btn">Registrar cautela</button>
+          </div>
+        </form>
+
+        <!-- IDs dos rádios -->
+        <div style="margin-top:16px">
+          <label>IDs dos rádios (um para cada rádio cautelado)</label>
+          <div id="radioIds" class="id-inputs">
+            <div class="id-input-row">
+              <input type="text" placeholder="ID do rádio 1" class="radio-id-input" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <h3 style="margin:0">Registros de cautela</h3>
+          <div class="row">
+            <input id="filterUnit" placeholder="Filtrar por batalhão" />
+            <input id="search" placeholder="Pesquisar nome, ID ou telefone" />
+            <select id="filterType">
+              <option value="">Todos os tipos</option>
+              <option value="APX2000">APX 2000</option>
+              <option value="XTL">XTL</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="overflow:auto;max-height:400px">
+          <table id="loansTable">
+            <thead>
+              <tr>
+                <th>Tipo</th>
+                <th>Militar</th>
+                <th>Batalhão</th>
+                <th>Qtd Rádios</th>
+                <th>Baterias</th>
+                <th>Antenas</th>
+                <th>IDs Rádios</th>
+                <th>Data</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Tab: Overview -->
+    <div id="tab-overview" class="tab-content">
+      <section class="card">
+        <h3 style="margin-top:0">Overview Geral</h3>
+        
+        <div class="summary">
+          <div class="box">
+            <div class="small">Total APX 2000 cautelados</div>
+            <div id="statAPX2000Loaned" style="font-weight:700;font-size:18px">0</div>
+          </div>
+          <div class="box">
+            <div class="small">Total XTL cautelados</div>
+            <div id="statXTLLoaned" style="font-weight:700;font-size:18px">0</div>
+          </div>
+          <div class="box">
+            <div class="small">Total baterias cauteladas</div>
+            <div id="statBatteriesLoaned" style="font-weight:700;font-size:18px">0</div>
+          </div>
+          <div class="box">
+            <div class="small">Total antenas cauteladas</div>
+            <div id="statAntennasLoaned" style="font-weight:700;font-size:18px">0</div>
+          </div>
+        </div>
+
+        <div class="chart-container">
+          <canvas id="overviewChart" width="400" height="200"></canvas>
+        </div>
+
+        <div style="margin-top:20px">
+          <h4>Rádios por Status</h4>
+          <table id="radioStatusTable">
+            <thead>
+              <tr>
+                <th>ID do Rádio</th>
+                <th>Tipo</th>
+                <th>Status</th>
+                <th>Cautelado para</th>
+                <th>Data Cautela</th>
+                <th>Data Devolução</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Tab: Estoque -->
+    <div id="tab-estoque" class="tab-content">
+      <section class="card">
+        <h3 style="margin-top:0">Gerenciar estoque de equipamentos</h3>
+        <form id="addTypeForm" class="grid" onsubmit="return false">
+          <div>
+            <label>Tipo / Modelo</label>
+            <select id="typeName">
+              <option value="APX2000">APX 2000</option>
+              <option value="XTL">XTL</option>
+            </select>
+          </div>
+          <div>
+            <label>Quantidade total</label>
+            <input id="typeQty" type="number" min="0" value="5" required />
+          </div>
+          <div>
+            <label>Quantidade de baterias</label>
+            <input id="typeBatteries" type="number" min="0" value="5" />
+          </div>
+          <div>
+            <label>Quantidade de antenas</label>
+            <input id="typeAntennas" type="number" min="0" value="5" />
+          </div>
+          <div style="align-self:end">
+            <button id="addType" class="btn">Atualizar estoque</button>
+          </div>
+        </form>
+
+        <div style="margin-top:12px">
+          <table id="typesTable">
+            <thead>
+              <tr>
+                <th>Tipo</th>
+                <th>Total Rádios</th>
+                <th>Disponível</th>
+                <th>Baterias</th>
+                <th>Antenas</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Return Modal -->
+    <div id="returnModal" class="modal">
+      <div class="modal-content">
+        <span class="close">&times;</span>
+        <h3>Devolução de Equipamentos</h3>
+        <p>Selecione os itens que estão sendo devolvidos:</p>
+        <div id="returnItems"></div>
+        <div style="margin-top:20px;text-align:right">
+          <button id="confirmReturn" class="btn success">Confirmar Devolução</button>
+          <button id="cancelReturn" class="ghost" style="margin-left:10px">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <div>Observações: os dados são salvos localmente no navegador (localStorage). Para compartilhar, use o botão <strong>Exportar CSV</strong>.</div>
+      <div style="margin-top:6px">Sistema atualizado com controle de IDs individuais dos rádios, overview completo e sistema de baixa por equipamento.</div>
+    </footer>
+  </div>
+
+  <script>
+    // Storage keys
+    const KEY_TYPES = 'radios_types_v3'
+    const KEY_LOANS = 'radios_loans_v3'
+    const KEY_RETURNS = 'radios_returns_v3'
+
+    // Helpers
+    const $ = id => document.getElementById(id)
+    const read = k => JSON.parse(localStorage.getItem(k) || '[]')
+    const write = (k,v) => localStorage.setItem(k, JSON.stringify(v))
+
+    // Initial load
+    let types = read(KEY_TYPES)
+    let loans = read(KEY_LOANS)
+    let returns = read(KEY_RETURNS) // Track returned items
+
+    // Initialize default types if empty
+    if (types.length === 0) {
+      types = [
+        {id: 'APX2000', name: 'APX 2000', total: 0, batteries: 0, antennas: 0},
+        {id: 'XTL', name: 'XTL', total: 0, batteries: 0, antennas: 0}
+      ]
+      write(KEY_TYPES, types)
+    }
+
+    // DOM refs
+    const typesTableBody = document.querySelector('#typesTable tbody')
+    const loansTableBody = document.querySelector('#loansTable tbody')
+    const radioStatusTableBody = document.querySelector('#radioStatusTable tbody')
+    const returnModal = $('returnModal')
+    const returnItems = $('returnItems')
+
+    let currentLoanForReturn = null
+
+    // Tab functionality
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const tabName = tab.dataset.tab
+        
+        // Update active tab
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'))
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'))
+        
+        tab.classList.add('active')
+        document.getElementById(`tab-${tabName}`).classList.add('active')
+        
+        if (tabName === 'overview') {
+          updateOverview()
+        }
+      })
+    })
+
+    // Modal functionality
+    document.querySelector('.close').addEventListener('click', () => {
+      returnModal.classList.remove('show')
+    })
+
+    $('cancelReturn').addEventListener('click', () => {
+      returnModal.classList.remove('show')
+    })
+
+    window.addEventListener('click', (e) => {
+      if (e.target === returnModal) {
+        returnModal.classList.remove('show')
+      }
+    })
+
+    // Dynamic radio ID inputs
+    function updateRadioIdInputs() {
+      const qty = Number($('loanQty').value) || 1
+      const container = $('radioIds')
+      container.innerHTML = ''
+      
+      for (let i = 0; i < qty; i++) {
+        const row = document.createElement('div')
+        row.className = 'id-input-row'
+        row.innerHTML = `<input type="text" placeholder="ID do rádio ${i + 1}" class="radio-id-input" />`
+        container.appendChild(row)
+      }
+    }
+
+    $('loanQty').addEventListener('input', updateRadioIdInputs)
+
+    function isItemReturned(loanId, radioId) {
+      return returns.some(r => r.loanId === loanId && r.radioId === radioId)
+    }
+
+    function getActiveLoanItems(loan) {
+      const activeRadios = (loan.radioIds || []).filter(id => !isItemReturned(loan.loanId, id))
+      const returnedRadios = (loan.radioIds || []).filter(id => isItemReturned(loan.loanId, id))
+      
+      let activeBatteries = loan.batteries || 0
+      let activeAntennas = loan.antennas || 0
+      
+      // Calculate returned batteries and antennas
+      const returnedBatteriesCount = returns.filter(r => r.loanId === loan.loanId && r.type === 'battery').length
+      const returnedAntennasCount = returns.filter(r => r.loanId === loan.loanId && r.type === 'antenna').length
+      
+      activeBatteries -= returnedBatteriesCount
+      activeAntennas -= returnedAntennasCount
+      
+      return {
+        activeRadios,
+        returnedRadios,
+        activeBatteries: Math.max(0, activeBatteries),
+        activeAntennas: Math.max(0, activeAntennas),
+        returnedBatteries: returnedBatteriesCount,
+        returnedAntennas: returnedAntennasCount
+      }
+    }
+
+    function refreshTypes(){
+      typesTableBody.innerHTML = ''
+      types.forEach((t, idx) => {
+        const activeLoans = loans.filter(l => l.typeId === t.id)
+        let loanedRadios = 0
+        let loanedBatteries = 0
+        let loanedAntennas = 0
+        
+        activeLoans.forEach(loan => {
+          const active = getActiveLoanItems(loan)
+          loanedRadios += active.activeRadios.length
+          loanedBatteries += active.activeBatteries
+          loanedAntennas += active.activeAntennas
+        })
+        
+        const availableRadios = t.total - loanedRadios
+        const availableBatteries = (t.batteries || 0) - loanedBatteries
+        const availableAntennas = (t.antennas || 0) - loanedAntennas
+        
+        const tr = document.createElement('tr')
+        tr.innerHTML = `<td><strong>${t.name}</strong></td>
+                        <td>${t.total} (${availableRadios} disponível)</td>
+                        <td>${availableRadios}</td>
+                        <td>${t.batteries || 0} (${availableBatteries} disponível)</td>
+                        <td>${t.antennas || 0} (${availableAntennas} disponível)</td>
+                        <td>
+                          <button class="ghost" onclick="editType(${idx})">Editar</button>
+                        </td>`
+        typesTableBody.appendChild(tr)
+      })
+    }
+
+    function refreshLoans(){
+      loansTableBody.innerHTML = ''
+      const filterUnit = $('filterUnit').value.toLowerCase()
+      const search = $('search').value.toLowerCase()
+      const filterType = $('filterType').value
+      
+      loans.forEach((l, idx) => {
+        if(filterType && l.typeId !== filterType) return
+        if(filterUnit && !l.unit.toLowerCase().includes(filterUnit)) return
+        if(search && !(l.name.toLowerCase().includes(search) || (l.phone||'').toLowerCase().includes(search) || (l.id||'').toLowerCase().includes(search))) return
+        
+        const type = types.find(t => t.id === l.typeId) || {name:'(tipo removido)'}
+        const active = getActiveLoanItems(l)
+        
+        const activeRadioIds = active.activeRadios.join(', ') || 'N/A'
+        const returnedRadioIds = active.returnedRadios.join(', ')
+        
+        let statusText = 'Ativo'
+        let statusClass = 'loaned'
+        
+        if (active.activeRadios.length === 0 && active.activeBatteries === 0 && active.activeAntennas === 0) {
+          statusText = 'Devolvido'
+          statusClass = 'returned'
+        } else if (active.returnedRadios.length > 0 || active.returnedBatteries > 0 || active.returnedAntennas > 0) {
+          statusText = 'Parcial'
+          statusClass = 'loaned'
+        }
+        
+        const tr = document.createElement('tr')
+        tr.innerHTML = `<td>${type.name}</td>
+                        <td>${l.name}<small>${l.phone||''}</small><small style="color:var(--muted)">${l.id||''}</small></td>
+                        <td>${l.unit}</td>
+                        <td>${active.activeRadios.length}${active.returnedRadios.length > 0 ? ` (${active.returnedRadios.length} devolvidos)` : ''}</td>
+                        <td>${active.activeBatteries}${active.returnedBatteries > 0 ? ` (${active.returnedBatteries} devolvidas)` : ''}</td>
+                        <td>${active.activeAntennas}${active.returnedAntennas > 0 ? ` (${active.returnedAntennas} devolvidas)` : ''}</td>
+                        <td><small>Ativos: ${activeRadioIds}</small>${returnedRadioIds ? `<small style="color:var(--success)">Devolvidos: ${returnedRadioIds}</small>` : ''}</td>
+                        <td>${l.date||''}</td>
+                        <td><span class="pill ${statusClass}">${statusText}</span></td>
+                        <td class="actions">
+                          ${statusText !== 'Devolvido' ? `<button class="ghost" onclick="showReturnModal(${idx})">Devolver</button>` : ''}
+                          <button class="ghost" onclick="editLoan(${idx})">Editar</button>
+                          <button class="danger" onclick="removeLoan(${idx})">Remover</button>
+                        </td>`
+        loansTableBody.appendChild(tr)
+      })
+    }
+
+    function updateOverview() {
+      // Calculate active loans only
+      let apx2000Loaned = 0
+      let xtlLoaned = 0
+      let batteriesLoaned = 0
+      let antennasLoaned = 0
+      
+      loans.forEach(loan => {
+        const active = getActiveLoanItems(loan)
+        if (loan.typeId === 'APX2000') {
+          apx2000Loaned += active.activeRadios.length
+        } else if (loan.typeId === 'XTL') {
+          xtlLoaned += active.activeRadios.length
+        }
+        batteriesLoaned += active.activeBatteries
+        antennasLoaned += active.activeAntennas
+      })
+      
+      $('statAPX2000Loaned').textContent = apx2000Loaned
+      $('statXTLLoaned').textContent = xtlLoaned
+      $('statBatteriesLoaned').textContent = batteriesLoaned
+      $('statAntennasLoaned').textContent = antennasLoaned
+
+      // Update radio status table
+      radioStatusTableBody.innerHTML = ''
+      
+      loans.forEach(loan => {
+        if (loan.radioIds && Array.isArray(loan.radioIds)) {
+          loan.radioIds.forEach(radioId => {
+            if (radioId && radioId.trim()) {
+              const type = types.find(t => t.id === loan.typeId) || {name: 'Desconhecido'}
+              const returned = isItemReturned(loan.loanId, radioId)
+              const returnRecord = returns.find(r => r.loanId === loan.loanId && r.radioId === radioId)
+              
+              const tr = document.createElement('tr')
+              tr.innerHTML = `<td>${radioId}</td>
+                              <td>${type.name}</td>
+                              <td><span class="pill ${returned ? 'returned' : 'loaned'}">${returned ? 'Devolvido' : 'Cautelado'}</span></td>
+                              <td>${loan.name} (${loan.unit})</td>
+                              <td>${loan.date || 'N/A'}</td>
+                              <td>${returned && returnRecord ? returnRecord.returnDate : 'N/A'}</td>`
+              radioStatusTableBody.appendChild(tr)
+            }
+          })
+        }
+      })
+
+      // Draw simple chart
+      drawOverviewChart()
+    }
+
+    function drawOverviewChart() {
+      const canvas = $('overviewChart')
+      const ctx = canvas.getContext('2d')
+      
+      // Clear canvas
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      
+      const apx2000Total = types.find(t => t.id === 'APX2000')?.total || 0
+      const xtlTotal = types.find(t => t.id === 'XTL')?.total || 0
+      
+      let apx2000Loaned = 0
+      let xtlLoaned = 0
+      
+      loans.forEach(loan => {
+        const active = getActiveLoanItems(loan)
+        if (loan.typeId === 'APX2000') {
+          apx2000Loaned += active.activeRadios.length
+        } else if (loan.typeId === 'XTL') {
+          xtlLoaned += active.activeRadios.length
+        }
+      })
+      
+      // Bar chart
+      const barWidth = 80
+      const barSpacing = 120
+      const maxHeight = 150
+      const maxValue = Math.max(apx2000Total, xtlTotal, 1)
+      
+      // APX 2000 bars
+      const apx2000Height = (apx2000Total / maxValue) * maxHeight
+      const apx2000LoanedHeight = (apx2000Loaned / maxValue) * maxHeight
+      
+      ctx.fillStyle = '#06b6d4'
+      ctx.fillRect(50, 180 - apx2000Height, barWidth, apx2000Height)
+      
+      ctx.fillStyle = '#7f1d1d'
+      ctx.fillRect(50, 180 - apx2000LoanedHeight, barWidth, apx2000LoanedHeight)
+      
+      // XTL bars
+      const xtlHeight = (xtlTotal / maxValue) * maxHeight
+      const xtlLoanedHeight = (xtlLoaned / maxValue) * maxHeight
+      
+      ctx.fillStyle = '#06b6d4'
+      ctx.fillRect(50 + barSpacing, 180 - xtlHeight, barWidth, xtlHeight)
+      
+      ctx.fillStyle = '#7f1d1d'
+      ctx.fillRect(50 + barSpacing, 180 - xtlLoanedHeight, barWidth, xtlLoanedHeight)
+      
+      // Labels
+      ctx.fillStyle = '#e6eef6'
+      ctx.font = '12px Inter'
+      ctx.textAlign = 'center'
+      ctx.fillText('APX 2000', 50 + barWidth/2, 195)
+      ctx.fillText('XTL', 50 + barSpacing + barWidth/2, 195)
+      
+      // Legend
+      ctx.fillStyle = '#06b6d4'
+      ctx.fillRect(280, 30, 15, 15)
+      ctx.fillStyle = '#e6eef6'
+      ctx.textAlign = 'left'
+      ctx.fillText('Total', 300, 42)
+      
+      ctx.fillStyle = '#7f1d1d'
+      ctx.fillRect(280, 50, 15, 15)
+      ctx.fillStyle = '#e6eef6'
+      ctx.fillText('Cautelado', 300, 62)
+    }
+
+    // Add / update type
+    $('addType').addEventListener('click', () => {
+      const name = $('typeName').value
+      const total = Number($('typeQty').value) || 0
+      const batteries = Number($('typeBatteries').value) || 0
+      const antennas = Number($('typeAntennas').value) || 0
+      
+      const existing = types.find(t => t.id === name)
+      if (existing) {
+        existing.total = total
+        existing.batteries = batteries
+        existing.antennas = antennas
+      } else {
+        types.push({id: name, name: name, total, batteries, antennas})
+      }
+      
+      write(KEY_TYPES, types)
+      $('typeQty').value = 5
+      $('typeBatteries').value = 5
+      $('typeAntennas').value = 5
+      refreshTypes()
+      refreshLoans()
+    })
+
+    window.editType = (idx) => {
+      const t = types[idx]
+      $('typeName').value = t.id
+      $('typeQty').value = t.total
+      $('typeBatteries').value = t.batteries || 0
+      $('typeAntennas').value = t.antennas || 0
+      
+      // Switch to estoque tab
+      document.querySelector('[data-tab="estoque"]').click()
+      setTimeout(() => {
+        window.scrollTo({top:0,behavior:'smooth'})
+      }, 100)
+    }
+
+    // Add loan
+    $('addLoan').addEventListener('click', () => {
+      const typeId = $('loanType').value
+      const unit = $('loanUnit').value.trim()
+      const name = $('loanName').value.trim()
+      const phone = $('loanPhone').value.trim()
+      const id = $('loanId').value.trim()
+      const qty = Number($('loanQty').value) || 0
+      const batteries = Number($('loanBatteries').value) || 0
+      const antennas = Number($('loanAntennas').value) || 0
+      const date = $('loanDate').value || new Date().toISOString().slice(0,10)
+      
+      if(!unit || !name || !qty) return alert('Preencha unidade, nome e quantidade de rádios')
+
+      // Get radio IDs
+      const radioIds = []
+      document.querySelectorAll('.radio-id-input').forEach(input => {
+        if (input.value.trim()) {
+          radioIds.push(input.value.trim())
+        }
+      })
+
+      // Check availability
+      const t = types.find(tt => tt.id === typeId)
+      
+      // Calculate currently active loans
+      const activeLoans = loans.filter(l => l.typeId === typeId)
+      let usedRadios = 0
+      let usedBatteries = 0
+      let usedAntennas = 0
+      
+      activeLoans.forEach(loan => {
+        const active = getActiveLoanItems(loan)
+        usedRadios += active.activeRadios.length
+        usedBatteries += active.activeBatteries
+        usedAntennas += active.activeAntennas
+      })
+      
+      const availableRadios = (t ? t.total : 0) - usedRadios
+      const availableBatteries = (t ? (t.batteries || 0) : 0) - usedBatteries
+      const availableAntennas = (t ? (t.antennas || 0) : 0) - usedAntennas
+      
+      if(qty > availableRadios) return alert('Quantidade de rádios solicitada maior que o disponível. Disponível: ' + availableRadios)
+      if(batteries > availableBatteries) return alert('Quantidade de baterias solicitada maior que o disponível. Disponível: ' + availableBatteries)
+      if(antennas > availableAntennas) return alert('Quantidade de antenas solicitada maior que o disponível. Disponível: ' + availableAntennas)
+
+      // Generate unique loan ID
+      const loanId = 'loan-' + Date.now() + '-' + Math.random().toString(36).slice(2, 9)
+      
+      loans.push({loanId, typeId, unit, name, phone, id, qty, batteries, antennas, date, radioIds})
+      write(KEY_LOANS, loans)
+      
+      // Clear form
+      $('loanUnit').value = ''
+      $('loanName').value = ''
+      $('loanPhone').value = ''
+      $('loanId').value = ''
+      $('loanQty').value = 1
+      $('loanBatteries').value = 0
+      $('loanAntennas').value = 0
+      $('loanDate').value = ''
+      updateRadioIdInputs()
+      
+      refreshLoans()
+      refreshTypes()
+    })
+
+    // Show return modal
+    window.showReturnModal = (idx) => {
+      const loan = loans[idx]
+      currentLoanForReturn = idx
+      const active = getActiveLoanItems(loan)
+      
+      returnItems.innerHTML = ''
+      
+      // Add radio items
+      active.activeRadios.forEach(radioId => {
+        const div = document.createElement('div')
+        div.className = 'return-item'
+        div.innerHTML = `
+          <label>
+            <input type="checkbox" data-type="radio" data-id="${radioId}">
+            Rádio ID: ${radioId}
+          </label>
+        `
+        returnItems.appendChild(div)
+      })
+      
+      // Add battery items
+      for (let i = 0; i < active.activeBatteries; i++) {
+        const div = document.createElement('div')
+        div.className = 'return-item'
+        div.innerHTML = `
+          <label>
+            <input type="checkbox" data-type="battery" data-id="battery-${i+1}">
+            Bateria ${i + 1}
+          </label>
+        `
+        returnItems.appendChild(div)
+      }
+      
+      // Add antenna items
+      for (let i = 0; i < active.activeAntennas; i++) {
+        const div = document.createElement('div')
+        div.className = 'return-item'
+        div.innerHTML = `
+          <label>
+            <input type="checkbox" data-type="antenna" data-id="antenna-${i+1}">
+            Antena ${i + 1}
+          </label>
+        `
+        returnItems.appendChild(div)
+      }
+      
+      returnModal.classList.add('show')
+    }
+
+    // Confirm return
+    $('confirmReturn').addEventListener('click', () => {
+      if (currentLoanForReturn === null) return
+      
+      const loan = loans[currentLoanForReturn]
+      const checkboxes = returnItems.querySelectorAll('input[type="checkbox"]:checked')
+      const returnDate = new Date().toISOString().slice(0, 10)
+      
+      checkboxes.forEach(checkbox => {
+        const type = checkbox.dataset.type
+        const id = checkbox.dataset.id
+        
+        returns.push({
+          loanId: loan.loanId,
+          type: type,
+          radioId: type === 'radio' ? id : null,
+          returnDate: returnDate
+        })
+      })
+      
+      write(KEY_RETURNS, returns)
+      returnModal.classList.remove('show')
+      currentLoanForReturn = null
+      
+      refreshLoans()
+      refreshTypes()
+      
+      alert(`${checkboxes.length} item(s) devolvido(s) com sucesso!`)
+    })
+
+    window.removeLoan = (idx) => {
+      if(!confirm('Remover registro permanentemente? Isso também removerá todos os registros de devolução associados.')) return
+      
+      const loan = loans[idx]
+      // Remove associated returns
+      returns = returns.filter(r => r.loanId !== loan.loanId)
+      write(KEY_RETURNS, returns)
+      
+      loans.splice(idx, 1)
+      write(KEY_LOANS, loans)
+      refreshLoans()
+      refreshTypes()
+    }
+
+    window.editLoan = (idx) => {
+      const l = loans[idx]
+      $('loanType').value = l.typeId
+      $('loanUnit').value = l.unit
+      $('loanName').value = l.name
+      $('loanPhone').value = l.phone
+      $('loanId').value = l.id
+      $('loanQty').value = l.qty
+      $('loanBatteries').value = l.batteries || 0
+      $('loanAntennas').value = l.antennas || 0
+      $('loanDate').value = l.date
+      
+      // Update radio ID inputs
+      updateRadioIdInputs()
+      if (l.radioIds) {
+        const inputs = document.querySelectorAll('.radio-id-input')
+        l.radioIds.forEach((id, i) => {
+          if (inputs[i]) inputs[i].value = id
+        })
+      }
+      
+      // Remove original entry so 'add' will create updated one
+      // But preserve the loanId and return records
+      const originalLoanId = l.loanId
+      loans.splice(idx, 1)
+      write(KEY_LOANS, loans)
+      
+      // Store the original loan ID for the updated entry
+      window._editingLoanId = originalLoanId
+      
+      refreshLoans()
+      refreshTypes()
+      
+      // Switch to cautela tab and scroll to form
+      document.querySelector('[data-tab="cautela"]').click()
+      setTimeout(() => {
+        window.scrollTo({top: document.querySelector('#loanForm').offsetTop, behavior: 'smooth'})
+      }, 100)
+    }
+
+    // Modify the add loan function to preserve loan ID when editing
+    const originalAddLoan = $('addLoan').onclick
+    $('addLoan').addEventListener('click', () => {
+      // If we're editing, preserve the original loan ID
+      if (window._editingLoanId) {
+        const loanId = window._editingLoanId
+        delete window._editingLoanId
+        
+        // Update the loan with preserved ID
+        const lastLoan = loans[loans.length - 1]
+        if (lastLoan) {
+          lastLoan.loanId = loanId
+          write(KEY_LOANS, loans)
+        }
+      }
+    })
+
+    // Filters
+    $('filterUnit').addEventListener('input', refreshLoans)
+    $('search').addEventListener('input', refreshLoans)
+    $('filterType').addEventListener('change', refreshLoans)
+
+    // Export CSV
+    $('exportCsv').addEventListener('click', () => {
+      const rows = [['Tipo','Unidade','Nome','Telefone','ID','Qtd Rádios Ativas','Baterias Ativas','Antenas Ativas','IDs Rádios Ativos','Data','Status']]
+      loans.forEach(l => {
+        const type = types.find(x => x.id === l.typeId) || {name:'(tipo removido)'}
+        const active = getActiveLoanItems(l)
+        const radioIds = active.activeRadios.join('; ')
+        
+        let status = 'Ativo'
+        if (active.activeRadios.length === 0 && active.activeBatteries === 0 && active.activeAntennas === 0) {
+          status = 'Devolvido'
+        } else if (active.returnedRadios.length > 0 || active.returnedBatteries > 0 || active.returnedAntennas > 0) {
+          status = 'Parcial'
+        }
+        
+        rows.push([type.name, l.unit, l.name, l.phone, l.id, active.activeRadios.length, active.activeBatteries, active.activeAntennas, radioIds, l.date, status])
+      })
+      const csv = rows.map(r => r.map(c => `"${String(c||'').replace(/"/g,'""')}"`).join(',')).join('\n')
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a'); a.href = url; a.download = 'cautelas_radios.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url)
+    })
+
+    // Clear all
+    $('clearAll').addEventListener('click', () => {
+      if(!confirm('Apagar todos os tipos, registros e devoluções do armazenamento local?')) return
+      localStorage.removeItem(KEY_TYPES); localStorage.removeItem(KEY_LOANS); localStorage.removeItem(KEY_RETURNS)
+      types = [
+        {id: 'APX2000', name: 'APX 2000', total: 0, batteries: 0, antennas: 0},
+        {id: 'XTL', name: 'XTL', total: 0, batteries: 0, antennas: 0}
+      ]
+      loans = []
+      returns = []
+      write(KEY_TYPES, types)
+      refreshTypes()
+      refreshLoans()
+    })
+
+    // Initial render
+    updateRadioIdInputs()
+    refreshTypes()
+    refreshLoans()
+
+    // Expose for debugging
+    window.__DEBUG = {types, loans, returns}
+  </script>
+</body>
+</html>
+
+
+      <div style="margin-top:6px">Feito por Sgt Gomes - 4º B Com GE</div>
+
+
